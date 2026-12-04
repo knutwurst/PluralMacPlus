@@ -5,7 +5,7 @@
 Run the same Mac app several times, each instance with its own login and data.
 
 <p align="center">
-  If you like what I do, you can buy me a coffee*: <a href="https://paypal.me/oliverkoester"><img src="https://img.shields.io/badge/Donate-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white" alt="Donate with PayPal" align="absmiddle"></a><br>
+  If you like what I do, you can buy me a coffee*: <a href="https://ko-fi.com/knutwurst"><img src="https://img.shields.io/badge/Ko--fi-knutwurst-00BFA5?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" align="absmiddle"></a><br>
   <sub>*It doesn't have to be a big donation. A few cents show me who uses the tool and cares about where it goes next. That keeps me motivated, and I know I'm not coding for the bin ;)</sub>
 </p>
 
