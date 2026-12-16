@@ -16,6 +16,9 @@ struct LauncherIconColorPicker: View {
     /// Degrees, nil = original colors.
     @Binding var hue: Double?
 
+    /// Called when the slider is let go or "Original" is clicked, with the final hue.
+    var onCommit: ((Double?) -> Void)?
+
     // tinting the full-size icon on every slider tick is sluggish, 64pt is plenty for a preview
     private var previewBase: NSImage {
         let preview = baseIcon.copy() as! NSImage
@@ -32,7 +35,10 @@ struct LauncherIconColorPicker: View {
             VStack(alignment: .leading, spacing: 4) {
                 Slider(
                     value: Binding(get: { hue ?? 0 }, set: { hue = $0 }),
-                    in: 0...359
+                    in: 0...359,
+                    onEditingChanged: { editing in
+                        if !editing { onCommit?(hue) }
+                    }
                 ) {
                     Text("Icon Color")
                 }
@@ -44,6 +50,7 @@ struct LauncherIconColorPicker: View {
                     Spacer()
                     Button("Original") {
                         hue = nil
+                        onCommit?(nil)
                     }
                     .disabled(hue == nil)
                 }

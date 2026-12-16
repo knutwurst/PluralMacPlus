@@ -29,6 +29,7 @@ final class InstanceViewModel {
     
     var instancesMovingData: Set<UUID> = []
     
+    private var hueTasks: [UUID: Task<Void, Never>] = [:]
     var instancesBuildingCopy: Set<UUID> = []
     
     // keyed by icon source + hue
@@ -165,15 +166,36 @@ final class InstanceViewModel {
         launcherFolder: URL? = nil,
         launcherIconHue: Double? = nil,
         separateHardwareID: Bool = false,
-        separatePreferences: Bool = false
+        separatePreferences: Bool = false,
+        presetRoot: URL? = nil,
+        copyPresetSettings: Bool = false
     ) async throws -> AppInstance {
         logger.info("Creating instance: \(name) for \(application.name)")
+        
+        var dataPath = dataPath
+        var preset: AppPreset?
+        if let presetRoot {
+            guard let known = AppPreset.preset(for: application.bundleIdentifier) else {
+                throw InstanceActionError.noPreset(application.name)
+            }
+            preset = known
+            dataPath = known.dataPath(in: presetRoot)
+        }
         
         if let dataPath, let owner = AppInstance.instance(usingDataPath: dataPath, in: instances) {
             throw InstanceActionError.dataPathInUse(owner.name)
         }
         
+        if let preset, let presetRoot {
+            if let volume = DataLocation.unmountedVolume(for: presetRoot) {
+                throw DirectLaunchError.dataVolumeUnavailable(volume)
+            }
+            let home = copyPresetSettings ? FileManager.default.homeDirectoryForCurrentUser : nil
+            try PresetSetup.prepare(preset, root: presetRoot, copySettingsFrom: home)
+        }
+        
         var instance = AppInstance(name: name, application: application, dataPath: dataPath)
+        instance.presetRoot = presetRoot
         instance.environmentVariables = environmentVariables
         instance.commandLineArguments = arguments
         instance.customIconPath = customIconPath
@@ -361,15 +383,24 @@ final class InstanceViewModel {
     
     /// Rebuilds an existing launcher with the new color.
     func setLauncherIconHue(_ instance: AppInstance, hue: Double?) async {
-        var updated = instance
-        updated.launcherIconHue = hue
-        updated.touch()
-        
-        do {
-            try await updateInstance(updated)
-        } catch {
-            handleError(error, context: "changing icon color")
+        let id = instance.id
+        let previous = hueTasks[id]
+        let task = Task { @MainActor in
+            await previous?.value
+            // an earlier change may have rebuilt the copy, so start from the current state
+            var updated = instances.first { $0.id == id } ?? instance
+            guard updated.launcherIconHue != hue else { return }
+            updated.launcherIconHue = hue
+            updated.touch()
+            
+            do {
+                try await updateInstance(updated)
+            } catch {
+                handleError(error, context: "changing icon color")
+            }
         }
+        hueTasks[id] = task
+        await task.value
     }
     
     // MARK: - Private Copy
@@ -451,21 +482,20 @@ final class InstanceViewModel {
     // MARK: - Data Folder
     
     /// Moves it into `parent` as a folder named after the instance.
-    func moveDataFolder(_ instance: AppInstance, toParent parent: URL) async {
-        logger.info("Moving data folder of \(instance.name) to \(parent.path)")
+    func moveDataFolder(_ instance: AppInstance, to chosen: URL) async {
+        logger.info("Moving data folder of \(instance.name) to \(chosen.path)")
         
         instancesMovingData.insert(instance.id)
         defer { instancesMovingData.remove(instance.id) }
         
         // argument-isolated apps keep their data in the profile folder, so that's what moves
-        let source = instance.isolationRoot
-        let folderName = instance.name
+        let source = instance.storageRoot
         let isRunning = await directLauncher.isRunning(instance.id)
         
         do {
             // across volumes this is a full copy, so not on the main actor
             let destination = try await Task.detached {
-                try DataFolderMover().move(from: source, toParent: parent, folderName: folderName, instanceIsRunning: isRunning)
+                try DataFolderMover().move(from: source, to: chosen, instanceIsRunning: isRunning)
             }.value
             
             var updated = instance
@@ -481,6 +511,9 @@ final class InstanceViewModel {
     
     /// What "Delete Shortcut & Data" trashes. Never a profile folder the user picked.
     nonisolated static func dataFolderToDelete(for instance: AppInstance) -> URL? {
+        if let root = instance.presetRoot {
+            return root
+        }
         if let profile = instance.profilePath,
            profile.standardizedFileURL.path == instance.dataPath.standardizedFileURL.path {
             return nil
@@ -491,6 +524,13 @@ final class InstanceViewModel {
     /// Repoints dataPath/profilePath that were at `source`.
     nonisolated static func repoint(_ instance: inout AppInstance, from source: URL, to destination: URL) {
         let moved = source.standardizedFileURL.path
+        if instance.presetRoot?.standardizedFileURL.path == moved {
+            instance.presetRoot = destination
+            let data = instance.dataPath.standardizedFileURL.path
+            if data.hasPrefix(moved + "/") {
+                instance.dataPath = destination.appendingPathComponent(String(data.dropFirst(moved.count + 1)))
+            }
+        }
         if instance.dataPath.standardizedFileURL.path == moved {
             instance.dataPath = destination
         }
@@ -658,7 +698,7 @@ final class InstanceViewModel {
     }
     
     func revealDataInFinder(_ instance: AppInstance) {
-        LaunchServicesHelper.revealInFinder(instance.isolationRoot)
+        LaunchServicesHelper.revealInFinder(instance.storageRoot)
     }
     
     // MARK: - Duplicate
@@ -755,9 +795,12 @@ enum PrivateCopyError: LocalizedError {
 
 enum InstanceActionError: LocalizedError {
     case dataPathInUse(String)
+    case noPreset(String)
     
     var errorDescription: String? {
         switch self {
+        case .noPreset(let name):
+            return "There is no preset for \(name)."
         case .dataPathInUse(let name):
             return "This data folder is already used by \"\(name)\". Choose a different folder."
         }

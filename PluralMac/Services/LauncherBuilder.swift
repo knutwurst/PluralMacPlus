@@ -244,7 +244,7 @@ struct LauncherBuilder {
         let q = Self.shellQuote
         var lines: [String] = []
         // Don't start with an empty profile when the data lives on an unplugged drive
-        if let volumeRoot = Self.volumeRoot(of: instance.isolationRoot) {
+        if let volumeRoot = Self.volumeRoot(of: instance.storageRoot) {
             let message = "The data of \(instance.name) is on \(volumeRoot.lastPathComponent), which is not connected."
             lines.append("if [ ! -d \(q(volumeRoot.path)) ]; then")
             lines.append("    /usr/bin/osascript -e \(q("display alert \"PluralMac Plus\" message \"\(message.replacingOccurrences(of: "\"", with: "'"))\" as critical"))")
@@ -252,8 +252,8 @@ struct LauncherBuilder {
             lines.append("fi")
             lines.append("")
         }
-        if instance.redirectsHome {
-            lines.append("/bin/mkdir -p \(q(instance.isolationRoot.path))")
+        for folder in instance.preparedFolders {
+            lines.append("/bin/mkdir -p \(q(folder.path))")
         }
         if let folder = instance.maintainedFolder, cleanAppleDouble ?? AppleDoubleCleaner.needsCleanup(at: folder) {
             // FAT/exFAT: companion "._*" files break apps that delete folders on startup

@@ -28,7 +28,8 @@ actor DirectLauncher {
         let targetAppPath = instance.launchAppPath
         // A starter has its own bundle ID and no URL schemes, so it can stay registered
         let unregistersCopy = instance.privateCopy.map { !$0.isStarter } ?? false
-        let dataPath = instance.isolationRoot
+        let dataPath = instance.storageRoot
+        let preparedFolders = instance.preparedFolders
         let redirectsHome = instance.redirectsHome
         let maintainedFolder = instance.maintainedFolder
         let instanceId = instance.id
@@ -46,6 +47,10 @@ actor DirectLauncher {
             try prepareDataDirectory(dataPath: dataPath)
         } else if let volume = DataLocation.unmountedVolume(for: dataPath) {
             throw DirectLaunchError.dataVolumeUnavailable(volume)
+        } else {
+            for folder in preparedFolders {
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            }
         }
         
         // FAT/exFAT "._*" companion files break apps that wipe folders on startup

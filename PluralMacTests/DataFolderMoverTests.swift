@@ -17,46 +17,59 @@ final class DataFolderMoverTests: XCTestCase {
         try Data("profile".utf8).write(to: source.appendingPathComponent("profile.db"))
     }
 
-    func testMoveRelocatesContentsIntoFolderNamedAfterInstance() throws {
-        let destination = try mover.move(from: source, toParent: targetParent, folderName: "Work Profile", instanceIsRunning: false)
+    func testMoveUsesExactlyTheChosenFolder() throws {
+        let chosen = targetParent.appendingPathComponent("Work Profile")
+        let destination = try mover.move(from: source, to: chosen, instanceIsRunning: false)
 
-        XCTAssertEqual(destination.path, targetParent.appendingPathComponent("Work Profile").path)
+        XCTAssertEqual(destination.path, chosen.path)
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
-        let moved = try String(contentsOf: destination.appendingPathComponent("profile.db"), encoding: .utf8)
-        XCTAssertEqual(moved, "profile")
+        XCTAssertEqual(try String(contentsOf: chosen.appendingPathComponent("profile.db"), encoding: .utf8), "profile")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chosen.appendingPathComponent("Work Profile").path))
+    }
+
+    func testMoveIntoExistingEmptyFolder() throws {
+        let chosen = targetParent.appendingPathComponent("Prepared")
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+        try Data().write(to: chosen.appendingPathComponent(".DS_Store"))
+
+        _ = try mover.move(from: source, to: chosen, instanceIsRunning: false)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: chosen.appendingPathComponent("profile.db").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    func testMoveRefusesFolderWithFiles() throws {
+        let chosen = targetParent.appendingPathComponent("Busy")
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: chosen.appendingPathComponent("keep.txt"))
+
+        XCTAssertThrowsError(try mover.move(from: source, to: chosen, instanceIsRunning: false)) { error in
+            XCTAssertEqual(error as? DataFolderMover.MoveError, .destinationNotEmpty(chosen))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: chosen.appendingPathComponent("keep.txt").path))
     }
 
     func testMoveRefusesWhileInstanceIsRunning() {
-        XCTAssertThrowsError(try mover.move(from: source, toParent: targetParent, folderName: "X", instanceIsRunning: true)) { error in
+        XCTAssertThrowsError(try mover.move(from: source, to: targetParent.appendingPathComponent("X"), instanceIsRunning: true)) { error in
             XCTAssertEqual(error as? DataFolderMover.MoveError, .instanceRunning)
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 
-    func testMoveRefusesWhenDestinationExists() throws {
-        try FileManager.default.createDirectory(at: targetParent.appendingPathComponent("X"), withIntermediateDirectories: true)
-        XCTAssertThrowsError(try mover.move(from: source, toParent: targetParent, folderName: "X", instanceIsRunning: false)) { error in
-            XCTAssertEqual(error as? DataFolderMover.MoveError, .destinationExists(self.targetParent.appendingPathComponent("X")))
-        }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
-    }
-
     func testMoveRefusesDestinationInsideSource() {
-        XCTAssertThrowsError(try mover.move(from: source, toParent: source, folderName: "X", instanceIsRunning: false)) { error in
+        XCTAssertThrowsError(try mover.move(from: source, to: source.appendingPathComponent("inner"), instanceIsRunning: false)) { error in
             XCTAssertEqual(error as? DataFolderMover.MoveError, .destinationInsideSource)
         }
+        XCTAssertThrowsError(try mover.move(from: source, to: source, instanceIsRunning: false))
     }
 
     func testMoveWithoutExistingSourceOnlyReturnsNewPath() throws {
         let missing = root.appendingPathComponent("Data/never-launched")
-        let destination = try mover.move(from: missing, toParent: targetParent, folderName: "Fresh", instanceIsRunning: false)
+        let chosen = targetParent.appendingPathComponent("Fresh")
+        let destination = try mover.move(from: missing, to: chosen, instanceIsRunning: false)
 
-        XCTAssertEqual(destination.path, targetParent.appendingPathComponent("Fresh").path)
+        XCTAssertEqual(destination.path, chosen.path)
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
-    }
-
-    func testMoveSanitizesFolderName() throws {
-        let destination = try mover.move(from: source, toParent: targetParent, folderName: "Work/Private: 2", instanceIsRunning: false)
-        XCTAssertEqual(destination.lastPathComponent, "Work-Private- 2")
     }
 }

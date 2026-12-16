@@ -41,6 +41,9 @@ struct AppInstance: Identifiable, Codable, Hashable, Sendable {
     /// runs instead of the original when set
     var privateCopy: PrivateAppCopy?
     
+    /// Folder holding all of the instance's folders when it was set up from an app preset
+    var presetRoot: URL?
+    
     /// Existing profile for argument-isolated apps (--user-data-dir, -profile); nil = data folder.
     /// PluralMac Plus never writes into it, only the app does.
     var profilePath: URL?
@@ -140,13 +143,35 @@ struct AppInstance: Identifiable, Codable, Hashable, Sendable {
         redirectsHome ? dataPath : appProfilePath
     }
     
+    /// The preset the instance was set up from, if any
+    var preset: AppPreset? {
+        presetRoot == nil ? nil : AppPreset.preset(for: targetBundleIdentifier)
+    }
+    
+    /// The one folder that holds everything of the instance: the preset root, the profile or the data folder
+    var storageRoot: URL {
+        presetRoot ?? isolationRoot
+    }
+    
+    /// Folders PluralMac Plus creates before every launch
+    var preparedFolders: [URL] {
+        if let preset, let presetRoot {
+            return preset.folders.map { preset.folderURL($0, in: presetRoot) }
+        }
+        return redirectsHome ? [dataPath] : []
+    }
+    
     /// what PluralMac Plus may clean up before launch. Never a profile the user picked.
     var maintainedFolder: URL? {
-        redirectsHome || profilePath == nil ? dataPath : nil
+        redirectsHome || profilePath == nil ? (presetRoot ?? dataPath) : nil
     }
     
     var effectiveEnvironmentVariables: [String: String] {
         var env = environmentVariables
+        if let preset, let presetRoot {
+            // variables the user set themselves win
+            env.merge(preset.environment(in: presetRoot)) { user, _ in user }
+        }
         
         if redirectsHome {
             env["HOME"] = dataPath.path
@@ -291,6 +316,7 @@ extension AppInstance {
         case separatePreferences
         case privateCopy
         case profilePath
+        case presetRoot
         case isolationMethodOverride
         case eraseDataOnQuit
         case showMenuBarIcon

@@ -33,6 +33,7 @@ Everything else sits in the detail view and the sidebar's context menu. You can 
 - For browsers and Electron apps you can point an instance at a profile folder you already have. Plus never writes into it.
 - Some apps recognize the Mac by its hardware ID, and their server then treats two instances as one device. "Separate device ID" gives each instance its own.
 - Launcher apps: a small app named after the instance that starts it without opening Plus. Handy for Spotlight.
+- For a few apps I know, Plus sets up the folders and environment variables itself when you pick the app. You can change all of it afterwards.
 - Double-clicking a running instance brings it to the front. After a restart, Plus still knows which instances are running.
 - Some fixes on top: Settings no longer crashes, and the menu bar entries work.
 

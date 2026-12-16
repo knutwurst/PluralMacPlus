@@ -238,11 +238,11 @@ struct InstanceDetailView: View {
     
     private var storageSection: some View {
         DetailSection(title: "Storage") {
-            DetailRow(label: instance.redirectsHome ? "Data Folder" : "Profile Folder", value: instance.isolationRoot.path)
+            DetailRow(label: storageLabel, value: instance.storageRoot.path)
                 .contextMenu {
                     Button("Copy Path") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(instance.isolationRoot.path, forType: .string)
+                        NSPasteboard.general.setString(instance.storageRoot.path, forType: .string)
                     }
                     Button("Show in Finder") {
                         viewModel.revealDataInFinder(instance)
@@ -256,7 +256,7 @@ struct InstanceDetailView: View {
                     moveDataFolder()
                 }
                 .disabled(isRunning || isMovingData)
-                if !instance.redirectsHome {
+                if !instance.redirectsHome && instance.preset == nil {
                     Button("Use Other Profile...") {
                         chooseProfileFolder()
                     }
@@ -284,9 +284,18 @@ struct InstanceDetailView: View {
         }
     }
     
+    private var storageLabel: String {
+        if instance.preset != nil { return "Folder" }
+        return instance.redirectsHome ? "Data Folder" : "Profile Folder"
+    }
+    
     private var storageCaption: String {
         var text: String
-        if instance.redirectsHome {
+        if let preset = instance.preset {
+            text = "Set up by the \(targetAppName) preset. "
+                + preset.folderNotes.map { "\($0.folder): \($0.note)" }.joined(separator: "; ")
+                + ". Moving the folder moves all of it."
+        } else if instance.redirectsHome {
             text = "\(targetAppName) runs with this folder as its home folder, so its data, caches and settings stay in here."
         } else {
             let argument = instance.isolationArguments.first?.components(separatedBy: "=").first ?? "--user-data-dir"
@@ -329,20 +338,12 @@ struct InstanceDetailView: View {
             
             LauncherIconColorPicker(
                 baseIcon: launcherBaseIcon,
-                hue: $launcherIconHue
-            )
-            if launcherIconHue != instance.launcherIconHue {
-                HStack(spacing: 8) {
-                    Button("Apply Color") {
-                        Task {
-                            await viewModel.setLauncherIconHue(instance, hue: launcherIconHue)
-                        }
-                    }
-                    Button("Revert") {
-                        launcherIconHue = instance.launcherIconHue
-                    }
+                hue: $launcherIconHue,
+                onCommit: { newHue in
+                    Task { await viewModel.setLauncherIconHue(instance, hue: newHue) }
                 }
-            }
+            )
+            
             Text(iconCaption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -434,7 +435,7 @@ struct InstanceDetailView: View {
     private var iconCaption: String {
         if instance.privateCopy != nil {
             return isRunning
-                ? "A new color shows in the Dock after the instance quits."
+                ? "The new color shows in the Dock after the instance quits."
                 : "Shown in the Dock, in this window and on the launcher app."
         }
         return "Shown in this window and on the launcher app."
@@ -721,9 +722,9 @@ struct InstanceDetailView: View {
     }
     
     private func moveDataFolder() {
-        guard let parent = DataFolderPicker.chooseParent(for: instance) else { return }
+        guard let folder = DataFolderPicker.chooseFolder(for: instance) else { return }
         Task {
-            await viewModel.moveDataFolder(instance, toParent: parent)
+            await viewModel.moveDataFolder(instance, to: folder)
         }
     }
     

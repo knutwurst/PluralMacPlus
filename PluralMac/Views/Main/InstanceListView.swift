@@ -74,9 +74,9 @@ struct InstanceListView: View {
             }
             
             Button {
-                if let parent = DataFolderPicker.chooseParent(for: instance) {
+                if let folder = DataFolderPicker.chooseFolder(for: instance) {
                     Task {
-                        await viewModel.moveDataFolder(instance, toParent: parent)
+                        await viewModel.moveDataFolder(instance, to: folder)
                     }
                 }
             } label: {

@@ -33,6 +33,10 @@ struct CreateInstanceView: View {
     @State private var dataFolderOwner: String?
     @State private var showFolderInUseAlert = false
     
+    @State private var usePreset = true
+    @State private var presetFolder: URL?
+    @State private var copyPresetSettings = false
+    
     @State private var createLauncher = true
     @State private var launcherFolder = LauncherFolderPicker.applicationsFolder
     @State private var launcherIconHue: Double?
@@ -80,7 +84,9 @@ struct CreateInstanceView: View {
             }
             .alert("Folder already in use", isPresented: $showFolderInUseAlert) {
                 Button("Choose Another Folder...") {
-                    DispatchQueue.main.async { chooseDataFolder() }
+                    DispatchQueue.main.async {
+                        if let preset = activePreset { choosePresetFolder(preset) } else { chooseDataFolder() }
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -170,38 +176,47 @@ struct CreateInstanceView: View {
     
     private var dataFolderSection: some View {
         Section {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let path = customDataPath {
-                        Text(path.path)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        if folderHasContents(path) {
-                            Text("Existing data in this folder will be used.")
+            if knownPreset != nil, let app = detectedApp {
+                Toggle("Use the \(app.name) preset", isOn: $usePreset)
+            }
+            
+            if let preset = activePreset {
+                presetRows(preset)
+            } else {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let path = customDataPath {
+                            Text(path.path)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            if folderHasContents(path) {
+                                Text("Existing data in this folder will be used.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("Default")
+                            Text(DataLocation.baseDirectory().path + "/…")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                    } else {
-                        Text("Default")
-                        Text(DataLocation.baseDirectory().path + "/…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                    }
+                
+                    Spacer()
+                
+                    if customDataPath != nil {
+                        Button("Use Default") {
+                            customDataPath = nil
+                        }
+                    }
+                
+                    Button("Choose...") {
+                        chooseDataFolder()
                     }
                 }
-                
-                Spacer()
-                
-                if customDataPath != nil {
-                    Button("Use Default") {
-                        customDataPath = nil
-                    }
-                }
-                
-                Button("Choose...") {
-                    chooseDataFolder()
-                }
+            
             }
             
             Toggle("Separate preferences", isOn: $separatePreferences)
@@ -211,6 +226,50 @@ struct CreateInstanceView: View {
             Text("Data Folder")
         } footer: {
             Text("Where this instance stores its profile, cache and login. Choose a folder that already contains data to reuse it. Turn on \"Separate device ID\" if the app identifies your Mac by its hardware ID and several instances interfere with each other.")
+        }
+    }
+    
+    private var knownPreset: AppPreset? {
+        detectedApp.flatMap { AppPreset.preset(for: $0.bundleIdentifier) }
+    }
+    
+    private var activePreset: AppPreset? {
+        usePreset ? knownPreset : nil
+    }
+    
+    // the folder is used as is, this is only a starting point
+    private var suggestedPresetFolder: URL {
+        let name = instanceName.trimmingCharacters(in: .whitespaces)
+        return DataLocation.baseDirectory().appendingPathComponent(AppInstance.sanitizeFileName(name.isEmpty ? "Instance" : name))
+    }
+    
+    private var effectivePresetFolder: URL {
+        presetFolder ?? suggestedPresetFolder
+    }
+    
+    @ViewBuilder
+    private func presetRows(_ preset: AppPreset) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(effectivePresetFolder.path)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if presetFolder == nil {
+                    Text("Suggestion, change it if you like.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button("Choose...") {
+                choosePresetFolder(preset)
+            }
+        }
+        Text(preset.folderNotes.map { "\($0.folder): \($0.note)" }.joined(separator: "\n"))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        if let seed = preset.seed {
+            Toggle("Copy \(seed.items.joined(separator: ", ")) from ~/\(seed.homeFolder)", isOn: $copyPresetSettings)
         }
     }
     
@@ -349,6 +408,26 @@ struct CreateInstanceView: View {
         }
     }
     
+    private func choosePresetFolder(_ preset: AppPreset) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = effectivePresetFolder.deletingLastPathComponent()
+        panel.prompt = "Use Folder"
+        panel.message = "Choose the folder for this instance. The preset creates its folders inside; no extra folder is added."
+        
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        
+        if let owner = AppInstance.instance(usingDataPath: preset.dataPath(in: url), in: viewModel.instances) {
+            dataFolderOwner = owner.name
+            showFolderInUseAlert = true
+        } else {
+            presetFolder = url
+        }
+    }
+    
     private func folderHasContents(_ url: URL) -> Bool {
         let contents = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
         return contents.contains { $0 != ".DS_Store" }
@@ -387,11 +466,13 @@ struct CreateInstanceView: View {
                 environmentVariables: environmentVariables,
                 arguments: commandLineArguments,
                 customIconPath: customIconPath,
-                dataPath: customDataPath,
+                dataPath: activePreset == nil ? customDataPath : nil,
                 launcherFolder: createLauncher ? launcherFolder : nil,
                 launcherIconHue: launcherIconHue,
                 separateHardwareID: separateHardwareID,
-                separatePreferences: separatePreferences
+                separatePreferences: separatePreferences,
+                presetRoot: activePreset == nil ? nil : effectivePresetFolder,
+                copyPresetSettings: activePreset != nil && copyPresetSettings
             )
             dismiss()
         } catch {
