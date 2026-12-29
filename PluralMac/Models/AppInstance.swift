@@ -156,7 +156,8 @@ struct AppInstance: Identifiable, Codable, Hashable, Sendable {
     /// Folders PluralMac Plus creates before every launch
     var preparedFolders: [URL] {
         if let preset, let presetRoot {
-            return preset.folders.map { preset.folderURL($0, in: presetRoot) }
+            // the profile is wherever the instance has it, older setups use another folder name
+            return preset.folders.map { $0 == preset.profileFolder ? dataPath : preset.folderURL($0, in: presetRoot) }
         }
         return redirectsHome ? [dataPath] : []
     }
@@ -276,7 +277,9 @@ struct AppInstance: Identifiable, Codable, Hashable, Sendable {
     
     static func instance(usingDataPath dataPath: URL, in instances: [AppInstance]) -> AppInstance? {
         let path = dataPath.standardizedFileURL.path
-        return instances.first { $0.dataPath.standardizedFileURL.path == path }
+        return instances.first {
+            $0.dataPath.standardizedFileURL.path == path || $0.presetRoot?.standardizedFileURL.path == path
+        }
     }
     
     /// trimmed, nil if blank

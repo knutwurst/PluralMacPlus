@@ -69,7 +69,7 @@ final class AppPresetTests: XCTestCase {
         XCTAssertEqual(env["CLAUDE_CONFIG_DIR"], root.appendingPathComponent("Code").path)
         XCTAssertEqual(env["CLAUDE_CODE_TMPDIR"], root.appendingPathComponent("Temp").path)
         XCTAssertNil(env["HOME"])
-        XCTAssertEqual(instance.effectiveCommandLineArguments, ["--user-data-dir=\(root.appendingPathComponent("App").path)"])
+        XCTAssertEqual(instance.effectiveCommandLineArguments, ["--user-data-dir=\(root.appendingPathComponent("Claude").path)"])
         XCTAssertEqual(instance.storageRoot, root)
     }
 
@@ -90,7 +90,7 @@ final class AppPresetTests: XCTestCase {
         InstanceViewModel.repoint(&instance, from: instance.storageRoot, to: moved)
 
         XCTAssertEqual(instance.presetRoot, moved)
-        XCTAssertEqual(instance.dataPath, moved.appendingPathComponent("App"))
+        XCTAssertEqual(instance.dataPath, moved.appendingPathComponent("Claude"))
         XCTAssertEqual(instance.effectiveEnvironmentVariables["CLAUDE_CONFIG_DIR"], moved.appendingPathComponent("Code").path)
     }
 
@@ -100,7 +100,7 @@ final class AppPresetTests: XCTestCase {
 
         let script = LauncherBuilder().script(for: instance, cleanAppleDouble: false)
 
-        for name in ["App", "Code", "Temp"] {
+        for name in ["Claude", "Code", "Temp"] {
             XCTAssertTrue(script.contains("mkdir -p \(LauncherBuilder.shellQuote(root.appendingPathComponent(name).path))"), name)
         }
     }
@@ -118,6 +118,27 @@ final class AppPresetTests: XCTestCase {
         let decoded = try decoder.decode(AppInstance.self, from: encoder.encode(instance))
         XCTAssertNil(decoded.presetRoot)
         XCTAssertNil(decoded.preset)
+    }
+
+    /// Set up before the profile folder was renamed: must keep using "App"
+    func testInstanceWithOlderProfileFolderKeepsIt() throws {
+        let root = folder.appendingPathComponent("Second")
+        var instance = try presetInstance(root: root)
+        instance.dataPath = root.appendingPathComponent("App")
+
+        let script = LauncherBuilder().script(for: instance, cleanAppleDouble: false)
+
+        XCTAssertTrue(script.contains("mkdir -p \(LauncherBuilder.shellQuote(root.appendingPathComponent("App").path))"))
+        XCTAssertFalse(script.contains(root.appendingPathComponent("Claude").path))
+        XCTAssertEqual(instance.effectiveCommandLineArguments, ["--user-data-dir=\(root.appendingPathComponent("App").path)"])
+    }
+
+    func testPresetRootCountsAsUsed() throws {
+        let root = folder.appendingPathComponent("Second")
+        let instance = try presetInstance(root: root)
+
+        XCTAssertEqual(AppInstance.instance(usingDataPath: root, in: [instance])?.id, instance.id)
+        XCTAssertNil(AppInstance.instance(usingDataPath: folder.appendingPathComponent("Third"), in: [instance]))
     }
 
     private func presetInstance(root: URL, like base: AppInstance) throws -> AppInstance {

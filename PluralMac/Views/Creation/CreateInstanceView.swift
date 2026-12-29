@@ -420,7 +420,8 @@ struct CreateInstanceView: View {
         
         guard panel.runModal() == .OK, let url = panel.url else { return }
         
-        if let owner = AppInstance.instance(usingDataPath: preset.dataPath(in: url), in: viewModel.instances) {
+        if let owner = AppInstance.instance(usingDataPath: url, in: viewModel.instances)
+            ?? AppInstance.instance(usingDataPath: preset.dataPath(in: url), in: viewModel.instances) {
             dataFolderOwner = owner.name
             showFolderInUseAlert = true
         } else {

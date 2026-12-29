@@ -41,14 +41,16 @@ nonisolated struct AppPreset: Equatable, Sendable {
     static let known: [AppPreset] = [
         AppPreset(
             bundleIdentifier: "com.anthropic.claudefordesktop",
-            folders: ["App", "Code", "Temp"],
-            profileFolder: "App",
+            // Named like the app's own folder. It puts its third-party data next to it in
+            // "Claude-3p", and tools such as config switchers go by these names.
+            folders: ["Claude", "Code", "Temp"],
+            profileFolder: "Claude",
             environment: [
                 "CLAUDE_CONFIG_DIR": "Code",
                 "CLAUDE_CODE_TMPDIR": "Temp",
             ],
             folderNotes: [
-                ("App", "the app's own profile and login"),
+                ("Claude", "the app's own profile and login"),
                 ("Code", "Claude Code settings, skills and sessions (CLAUDE_CONFIG_DIR)"),
                 ("Temp", "Claude Code's temporary files (CLAUDE_CODE_TMPDIR)"),
             ],

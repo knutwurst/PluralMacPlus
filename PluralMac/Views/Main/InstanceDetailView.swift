@@ -293,7 +293,10 @@ struct InstanceDetailView: View {
         var text: String
         if let preset = instance.preset {
             text = "Set up by the \(targetAppName) preset. "
-                + preset.folderNotes.map { "\($0.folder): \($0.note)" }.joined(separator: "; ")
+                + preset.folderNotes.map {
+                    let folder = $0.folder == preset.profileFolder ? instance.dataPath.lastPathComponent : $0.folder
+                    return "\(folder): \($0.note)"
+                }.joined(separator: "; ")
                 + ". Moving the folder moves all of it."
         } else if instance.redirectsHome {
             text = "\(targetAppName) runs with this folder as its home folder, so its data, caches and settings stay in here."

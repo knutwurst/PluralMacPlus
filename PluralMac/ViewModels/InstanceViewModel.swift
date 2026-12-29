@@ -182,7 +182,9 @@ final class InstanceViewModel {
             dataPath = known.dataPath(in: presetRoot)
         }
         
-        if let dataPath, let owner = AppInstance.instance(usingDataPath: dataPath, in: instances) {
+        // a preset's root counts as taken too, two instances would share its other folders
+        for folder in [dataPath, presetRoot].compactMap({ $0 }) {
+            guard let owner = AppInstance.instance(usingDataPath: folder, in: instances) else { continue }
             throw InstanceActionError.dataPathInUse(owner.name)
         }
         
