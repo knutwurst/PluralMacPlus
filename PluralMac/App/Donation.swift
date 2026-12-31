@@ -11,7 +11,7 @@ import AppKit
 enum Donation {
     static let url = URL(string: "https://paypal.me/oliverkoester")!
 
-    static let note = "It doesn't have to be a big donation. A few cents show me who uses the tool and cares about where it goes next. That keeps me motivated, and I know I'm not coding for the bin ;)"
+    static let note = "Any amount helps, even a small one. Your support shows me that people use this project and motivates me to keep developing it."
 
     static func open() {
         NSWorkspace.shared.open(url)
